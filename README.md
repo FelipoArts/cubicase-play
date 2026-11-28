@@ -20,7 +20,15 @@ raiz (`cubicase.net`, que já é o GitHub Pages do repositório principal).
    o slug em um `shortCode`.
 4. Redireciona para `cubicase://join/<shortCode>` — o app Cubicase já escuta
    esse esquema (ver `src/lib/joinDeepLink.ts` no repositório principal).
-5. Se o app não abrir em ~1,5s (não instalado), mostra um link pra baixar.
+5. O navegador ignora em silêncio um `cubicase://` sem app registrado, então a
+   página espera ~2,5s por um sinal de que o app abriu (a aba perde o foco ou
+   fica oculta). Se o sinal vem, mostra "Pronto! O Cubicase está abrindo". Se
+   não vem, mostra o passo a passo: botão grande para baixar, "Já instalei —
+   abrir no Cubicase" (tenta de novo) e o código `CF-XXXXXX` com botão de copiar
+   (plano B: "Entrar em um servidor" no app). É uma pista, não uma certeza, por
+   isso o texto nunca afirma que o app "não está instalado".
+6. Fora do Windows (celular, Mac, Linux) nem tenta abrir o app: explica que o
+   Cubicase é para Windows e oferece copiar o link/código para usar no PC.
 
 `index.html` e `404.html` precisam ficar **idênticos** — se editar um, copie
 pro outro.

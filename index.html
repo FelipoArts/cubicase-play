@@ -12,12 +12,14 @@
     :root {
       --bg: #0a0a0c;
       --bg-card: #17171b;
+      --bg-soft: #202026;
       --border: rgba(255, 255, 255, 0.08);
       --border-strong: rgba(255, 255, 255, 0.16);
       --text-primary: #f5f5f7;
       --text-secondary: #a3a3ac;
       --accent: #ff4433;
       --accent-hover: #ff5a4b;
+      --ok: #34d399;
     }
     * { box-sizing: border-box; }
     body {
@@ -32,7 +34,7 @@
       padding: 24px;
     }
     .card {
-      max-width: 440px;
+      max-width: 460px;
       width: 100%;
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -50,13 +52,16 @@
       color: var(--text-secondary);
       font-size: 14px;
       line-height: 1.6;
-      margin: 0 0 28px;
+      margin: 0 0 24px;
     }
     .btn {
       display: inline-block;
+      border: 0;
+      cursor: pointer;
       background: var(--accent);
       color: #fff;
       text-decoration: none;
+      font-family: inherit;
       font-weight: 600;
       font-size: 14.5px;
       padding: 15px 30px;
@@ -65,14 +70,97 @@
       transition: background 0.15s;
     }
     .btn:hover { background: var(--accent-hover); }
-    .btn-ghost {
-      display: inline-block;
-      margin-top: 16px;
+    .btn[disabled] { opacity: 0.7; cursor: default; }
+    .btn-big { display: block; width: 100%; padding: 17px 24px; font-size: 15.5px; }
+    .btn-soft {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 13px 20px;
+      border-radius: 14px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .btn-soft:hover { border-color: var(--accent); background: rgba(255, 68, 51, 0.06); }
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
       color: var(--text-secondary);
       text-decoration: underline;
+      font-family: inherit;
       font-size: 13px;
     }
-    #fallback { opacity: 0; transition: opacity 0.3s; }
+    .link-btn:hover { color: var(--text-primary); }
+    .steps {
+      text-align: left;
+      margin: 22px 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: step;
+      display: grid;
+      gap: 12px;
+    }
+    .steps li {
+      counter-increment: step;
+      position: relative;
+      padding-left: 38px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+    .steps li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: -1px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--bg-soft);
+      border: 1px solid var(--border-strong);
+      font-weight: 700;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+    }
+    .code-box {
+      margin-top: 24px;
+      padding: 16px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      text-align: left;
+    }
+    .code-box small { display: block; color: var(--text-secondary); font-size: 12.5px; line-height: 1.5; margin-top: 10px; }
+    .code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .copy {
+      background: transparent;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy:hover { border-color: var(--accent); }
+    .copy.done { border-color: var(--ok); color: var(--ok); }
+    .ok { color: var(--ok); }
     .spinner {
       width: 22px; height: 22px; margin: 0 auto 20px;
       border: 3px solid var(--border-strong);
@@ -81,10 +169,11 @@
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
   </style>
 </head>
 <body>
-  <div class="card" id="card">
+  <div class="card" id="card" aria-live="polite">
     <div class="spinner"></div>
     <h1>Procurando o convite&hellip;</h1>
     <p>Só um instante.</p>
@@ -110,62 +199,203 @@
     //
     // A API Central (Cloudflare Worker) é quem resolve slug -> shortCode —
     // este site não guarda nada, só pergunta e redireciona.
-    const API_BASE = "https://cubeforge-api.cubeforge.workers.dev";
+    //
+    // O navegador IGNORA em silêncio um cubicase:// que não tem app registrado,
+    // então "não abriu" não vem como erro. Para não deixar a pessoa olhando uma
+    // tela parada, a página espera o sinal de que o app abriu (a aba perde o
+    // foco ou fica oculta: o Windows passa a vez pro app, ou o navegador mostra
+    // a janelinha "Abrir o Cubicase?") e, sem esse sinal, mostra o passo a passo
+    // de instalar. É uma pista, não uma certeza: o texto nunca afirma que o app
+    // "não está instalado" e sempre deixa tentar de novo.
+    (function () {
+      var API_BASE = "https://cubeforge-api.cubeforge.workers.dev";
+      var DOWNLOAD_URL = "https://cubicase.net/download/";
+      var OPEN_WAIT_MS = 2500;
 
-    const card = document.getElementById("card");
+      var card = document.getElementById("card");
+      var invite = null; // { name, shortCode, deepLink, code }
+      var waiting = null; // { timer, off }
 
-    function render(html) {
-      card.innerHTML = html;
-    }
-
-    function renderError(title, message) {
-      render(
-        "<h1>" + title + "</h1>" +
-        "<p>" + message + "</p>" +
-        '<a class="btn" href="https://cubicase.net/">Conhecer o Cubicase</a>'
-      );
-    }
-
-    function renderInvite(name, shortCode) {
-      const deepLink = "cubicase://join/" + encodeURIComponent(shortCode);
-      render(
-        "<h1>Você foi convidado pra jogar" + (name ? " em " + escapeHtml(name) : "") + "</h1>" +
-        "<p>Abrindo o Cubicase para entrar automaticamente&hellip;</p>" +
-        '<a class="btn" href="' + deepLink + '">Abrir no Cubicase</a>' +
-        '<div id="fallback"><br><a class="btn-ghost" href="https://cubicase.net/download/">Ainda não tenho o Cubicase — baixar</a></div>'
-      );
-      window.location.href = deepLink;
-      setTimeout(function () {
-        const fb = document.getElementById("fallback");
-        if (fb) fb.style.opacity = "1";
-      }, 1500);
-    }
-
-    function escapeHtml(s) {
-      return s.replace(/[&<>"']/g, function (c) {
-        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-      });
-    }
-
-    const slug = window.location.pathname.replace(/^\/+|\/+$/g, "").split("/")[0].toLowerCase();
-
-    if (!slug) {
-      renderError("Link de convite do Cubicase", "Cole aqui o link completo que alguém te mandou (play.cubicase.net/algumacoisa), não só o domínio.");
-    } else {
-      fetch(API_BASE + "/api/v1/servers/by-slug/" + encodeURIComponent(slug))
-        .then(function (res) {
-          if (!res.ok) throw new Error("not_found");
-          return res.json();
-        })
-        .then(function (envelope) {
-          const data = envelope && envelope.data;
-          if (!data || !data.shortCode) throw new Error("not_found");
-          renderInvite(data.name, data.shortCode);
-        })
-        .catch(function () {
-          renderError("Esse link não existe (mais)", "O convite pode ter expirado ou o código foi trocado. Peça um link novo pra quem te convidou.");
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
         });
-    }
+      }
+
+      function render(html) {
+        card.innerHTML = html;
+      }
+
+      function renderError(title, message) {
+        render(
+          "<h1>" + title + "</h1>" +
+          "<p>" + message + "</p>" +
+          '<a class="btn" href="https://cubicase.net/">Conhecer o Cubicase</a>'
+        );
+      }
+
+      function title() {
+        return "<h1>Você foi convidado pra jogar" + (invite.name ? " em " + escapeHtml(invite.name) : "") + "</h1>";
+      }
+
+      // O código é o plano B: dá para colar em "Entrar em um servidor" mesmo se o link não abrir o app.
+      function codeBox(hint) {
+        return (
+          '<div class="code-box">' +
+            '<div class="code-row"><span class="code">' + escapeHtml(invite.code) + "</span>" +
+            '<button class="copy" type="button" data-act="copy" data-text="' + escapeHtml(invite.code) + '">Copiar código</button></div>' +
+            "<small>" + hint + "</small>" +
+          "</div>"
+        );
+      }
+
+      function stopWaiting() {
+        if (!waiting) return;
+        clearTimeout(waiting.timer);
+        waiting.off();
+        waiting = null;
+      }
+
+      // ---- telas ----
+      function renderOpening() {
+        render(
+          '<div class="spinner"></div>' + title() +
+          "<p>Abrindo o Cubicase para entrar automaticamente&hellip;</p>" +
+          '<button class="btn" type="button" disabled>Abrindo&hellip;</button>'
+        );
+      }
+
+      function renderOpened() {
+        render(
+          title() +
+          '<p class="ok"><strong>Pronto!</strong> O Cubicase está abrindo. Você já pode fechar esta aba.</p>' +
+          '<button class="link-btn" type="button" data-act="open">Não abriu? Tentar de novo</button>'
+        );
+      }
+
+      function renderMissing() {
+        render(
+          title() +
+          "<p>O Cubicase não abriu. Se apareceu uma janelinha perguntando se pode abrir o Cubicase, clique em <strong>Abrir</strong>. Se não apareceu nada, talvez ele ainda não esteja instalado.</p>" +
+          '<a class="btn btn-big" href="' + DOWNLOAD_URL + '">Baixar o Cubicase (grátis)</a>' +
+          '<ol class="steps">' +
+            "<li>Baixe e instale o Cubicase (leva poucos minutos).</li>" +
+            "<li><strong>Volte a esta página</strong> e clique em &ldquo;Já instalei&rdquo;: você entra no servidor direto.</li>" +
+          "</ol>" +
+          '<button class="btn-soft" type="button" data-act="open">Já instalei — abrir no Cubicase</button>' +
+          codeBox("Ou, com o Cubicase aberto, vá em <strong>Entrar em um servidor</strong> e cole este código.")
+        );
+      }
+
+      // Celular (ou Mac/Linux): o Cubicase é só para Windows, então nem tenta abrir o app.
+      function renderNotWindows() {
+        render(
+          title() +
+          "<p>O Cubicase funciona em computadores com <strong>Windows</strong>. Abra este link no seu PC para entrar no servidor.</p>" +
+          '<button class="btn btn-big" type="button" data-act="copy" data-text="' + escapeHtml(location.href) + '">Copiar o link para abrir no PC</button>' +
+          codeBox("No PC, com o Cubicase instalado, vá em <strong>Entrar em um servidor</strong> e cole este código.") +
+          '<p style="margin:18px 0 0"><a class="link-btn" href="' + DOWNLOAD_URL + '">Conhecer o Cubicase</a></p>'
+        );
+      }
+
+      // Tenta abrir o app e espera o sinal de que abriu.
+      function tryOpen() {
+        stopWaiting();
+        renderOpening();
+        var opened = false;
+        function onSignal(e) {
+          if (opened) return;
+          if (e.type === "visibilitychange" && document.visibilityState !== "hidden") return;
+          opened = true;
+          stopWaiting();
+          renderOpened();
+        }
+        window.addEventListener("blur", onSignal);
+        window.addEventListener("pagehide", onSignal);
+        document.addEventListener("visibilitychange", onSignal);
+        waiting = {
+          off: function () {
+            window.removeEventListener("blur", onSignal);
+            window.removeEventListener("pagehide", onSignal);
+            document.removeEventListener("visibilitychange", onSignal);
+          },
+          timer: setTimeout(function () {
+            stopWaiting();
+            if (!opened) renderMissing();
+          }, OPEN_WAIT_MS),
+        };
+        window.location.href = invite.deepLink;
+      }
+
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) { /* sem como copiar: a pessoa seleciona o texto */ }
+        document.body.removeChild(ta);
+      }
+
+      function copy(text, btn) {
+        function done() {
+          var old = btn.getAttribute("data-label") || btn.textContent;
+          btn.setAttribute("data-label", old);
+          btn.textContent = "Copiado!";
+          btn.classList.add("done");
+          setTimeout(function () { btn.textContent = old; btn.classList.remove("done"); }, 2000);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+        } else {
+          fallbackCopy(text);
+          done();
+        }
+      }
+
+      card.addEventListener("click", function (e) {
+        var el = e.target.closest ? e.target.closest("[data-act]") : null;
+        if (!el || !invite) return;
+        var act = el.getAttribute("data-act");
+        if (act === "open") tryOpen();
+        else if (act === "copy") copy(el.getAttribute("data-text") || "", el);
+      });
+
+      function start(name, shortCode) {
+        invite = {
+          name: name,
+          shortCode: shortCode,
+          deepLink: "cubicase://join/" + encodeURIComponent(shortCode),
+          code: "CF-" + String(shortCode).toUpperCase(),
+        };
+        if (!/Windows/i.test(navigator.userAgent || "")) {
+          renderNotWindows();
+          return;
+        }
+        tryOpen();
+      }
+
+      var slug = window.location.pathname.replace(/^\/+|\/+$/g, "").split("/")[0].toLowerCase();
+
+      if (!slug) {
+        renderError("Link de convite do Cubicase", "Cole aqui o link completo que alguém te mandou (play.cubicase.net/algumacoisa), não só o domínio.");
+      } else {
+        fetch(API_BASE + "/api/v1/servers/by-slug/" + encodeURIComponent(slug))
+          .then(function (res) {
+            if (!res.ok) throw new Error("not_found");
+            return res.json();
+          })
+          .then(function (envelope) {
+            var data = envelope && envelope.data;
+            if (!data || !data.shortCode) throw new Error("not_found");
+            start(data.name, data.shortCode);
+          })
+          .catch(function () {
+            renderError("Esse link não existe (mais)", "O convite pode ter expirado ou o código foi trocado. Peça um link novo pra quem te convidou.");
+          });
+      }
+    })();
   </script>
 </body>
 </html>
